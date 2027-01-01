@@ -25,6 +25,12 @@ Enhance every supported file in a folder:
 uv run enhance_audio.py <folder>
 ```
 
+Or use the wrapper, which prints usage when `<folder>` is missing:
+
+```sh
+./run.sh <folder> [--preview SECONDS]
+```
+
 For each input `clip.mp4` the script writes `clip_enhanced.mp4` next to it.
 Files whose names already end in `_enhanced` or `_preview` are skipped.
 Only the top level of the folder is scanned.
