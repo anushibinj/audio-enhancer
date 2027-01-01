@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 # Tune the sound here. Filters run top to bottom.
@@ -38,18 +39,30 @@ def measure(src, length):
     return json.loads(log.stderr[log.stderr.rindex("{"):log.stderr.rindex("}") + 1])
 
 
+def out_path(src, preview):
+    suffix = "_preview" if preview else "_enhanced"
+    return src.with_name(f"{src.stem}{suffix}{src.suffix}")
+
+
+def log(msg):
+    print(msg, flush=True)  # flush so progress shows even when output is piped
+
+
 def enhance(src, preview):
     length = ["-t", str(preview)] if preview else []
-    suffix = "_preview" if preview else "_enhanced"
-    out = src.with_name(f"{src.stem}{suffix}{src.suffix}")
+    out = out_path(src, preview)
+    start = time.monotonic()
+    log("  measuring loudness")
     m = measure(src, length)
     if m["input_i"] == "-inf":
         raise RuntimeError("silent audio, nothing to enhance")
+    log(f"  input loudness {m['input_i']} LUFS, target -14 LUFS")
     loudnorm = (f"loudnorm={TARGET}:linear=true"
                 f":measured_I={m['input_i']}:measured_TP={m['input_tp']}"
                 f":measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}"
                 f":offset={m['target_offset']}")
     # Copy every stream, then re-encode only the first audio track.
+    log(f"  encoding to {out.name} (video copied, not re-encoded)")
     try:
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *length, "-i", str(src),
@@ -60,7 +73,7 @@ def enhance(src, preview):
     except BaseException:
         out.unlink(missing_ok=True)  # never leave a half-written file behind
         raise
-    print(f"{src.name}: {m['input_i']} LUFS before -> {out.name}")
+    log(f"  done in {time.monotonic() - start:.1f}s")
 
 
 def find_media(folder):
@@ -84,15 +97,25 @@ def main():
     files = find_media(args.folder)
     if not files:
         sys.exit(f"No audio or video files in {args.folder}")
-    failed = []
-    for f in files:
+    mode = f"first {args.preview}s preview" if args.preview else "full files"
+    log(f"Found {len(files)} file(s) in {args.folder} ({mode}).")
+    enhanced, skipped, failed = 0, 0, []
+    for i, f in enumerate(files, 1):
+        log(f"[{i}/{len(files)}] {f.name}")
+        out = out_path(f, args.preview)
+        if out.exists():  # never re-enhance, never overwrite an existing output
+            log(f"  skipped, {out.name} already exists")
+            skipped += 1
+            continue
         try:
             enhance(f, args.preview)
+            enhanced += 1
         except (RuntimeError, subprocess.CalledProcessError) as e:
-            print(f"FAILED {f.name}: {e}", file=sys.stderr)
+            print(f"  FAILED {f.name}: {e}", file=sys.stderr, flush=True)
             failed.append(f.name)
+    log(f"Finished: {enhanced} enhanced, {skipped} skipped, {len(failed)} failed.")
     if failed:
-        sys.exit(f"{len(failed)} of {len(files)} failed: {', '.join(failed)}")
+        sys.exit(f"{len(failed)} failed: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

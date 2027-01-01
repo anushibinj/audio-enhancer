@@ -32,6 +32,7 @@ Or use the wrapper, which prints usage when `<folder>` is missing:
 ```
 
 For each input `clip.mp4` the script writes `clip_enhanced.mp4` next to it.
+Progress is printed for each file. Files that already have an output are skipped.
 Files whose names already end in `_enhanced` or `_preview` are skipped.
 Only the top level of the folder is scanned.
 
@@ -74,6 +75,6 @@ Input and output use the same extension.
 - Enhanced audio is resampled to 48 kHz.
 - Audio is normalized to -14 LUFS with a true-peak ceiling of about -1.5 dB, which suits YouTube.
 - A file with no audio, or with silent audio, is reported as failed and skipped.
-- If an `_enhanced` or `_preview` file already exists, it is overwritten.
-  Move it elsewhere first if you want to keep it.
+- A file whose output already exists (`_enhanced`, or `_preview` in preview mode) is
+  skipped, so reruns only process new files. To redo a file, delete its output first.
 - Unsupported extensions are ignored.

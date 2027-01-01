@@ -28,8 +28,13 @@ with tempfile.TemporaryDirectory() as tmp:
         ffmpeg(*tone, d / name)
     (d / "notes.txt").write_text("ignored")
 
-    for _ in range(2):  # second run must not re-enhance its own output
-        subprocess.run([sys.executable, SCRIPT, d], check=True)
+    subprocess.run([sys.executable, SCRIPT, d], check=True)
+    outputs = {p.name: p.stat().st_mtime_ns for p in d.glob("*_enhanced*")}
+
+    # second run must skip every file that already has an output, and leave it untouched
+    rerun = subprocess.run([sys.executable, SCRIPT, d], check=True, capture_output=True, text=True)
+    assert "0 enhanced" in rerun.stdout and "skipped" in rerun.stdout, rerun.stdout
+    assert {p.name: p.stat().st_mtime_ns for p in d.glob("*_enhanced*")} == outputs
 
     for name in names + ["clip.mp4", "two tracks.mkv"]:
         src = d / name
